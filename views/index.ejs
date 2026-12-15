@@ -97,6 +97,11 @@
                 .join("/");
         }
 
+        function syncPathFromUrl() {
+            const params = new URLSearchParams(window.location.search);
+            currentPath = (params.get("path") || "").replace(/^\/+|\/+$/g, "");
+        }
+
         function setMessage(message) {
             const filesElement = document.getElementById("files");
             filesElement.replaceChildren();
@@ -110,41 +115,60 @@
             const element = document.createElement("div");
             element.className = "file-entry";
 
-            const link = document.createElement("button");
-            link.type = "button";
-            link.className = "file-entry-button";
-
             if (entry.type === "directory") {
+                const nextPath = currentPath
+                    ? `${currentPath}/${entry.name}`
+                    : entry.name;
+                const link = document.createElement("a");
+                link.className = "file-entry-link";
+                link.href = `?path=${encodeURIComponent(nextPath)}`;
                 link.textContent = `📁 ${entry.name}`;
-                link.addEventListener("click", () => {
-                    currentPath = currentPath
-                        ? `${currentPath}/${entry.name}`
-                        : entry.name;
+                link.addEventListener("click", (event) => {
+                    event.preventDefault();
+                    currentPath = nextPath;
+                    history.pushState({ path: currentPath }, "", link.href);
                     fetchFiles();
                 });
-            } else if (entry.type === "file") {
-                link.textContent = `${fileToEmoji(entry.name)} ${entry.name}`;
-                link.addEventListener("click", () => {
-                    const relativePath = currentPath
-                        ? `${currentPath}/${entry.name}`
-                        : entry.name;
-
-                    const fileUrl = "/public/" + encodePath(relativePath);
-                    window.open(fileUrl, "_blank", "noopener,noreferrer");
-                });
-            } else {
-                link.textContent = `❓ ${entry.name}`;
-                link.disabled = true;
+                element.appendChild(link);
+                return element;
             }
 
-            element.appendChild(link);
+            if (entry.type === "file") {
+                const relativePath = currentPath
+                    ? `${currentPath}/${entry.name}`
+                    : entry.name;
+                const fileUrl = "/public/" + encodePath(relativePath);
+
+                const link = document.createElement("a");
+                link.className = "file-entry-link";
+                link.href = fileUrl;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                link.textContent = `${fileToEmoji(entry.name)} ${entry.name}`;
+                element.appendChild(link);
+                return element;
+            }
+
+            const unknown = document.createElement("span");
+            unknown.className = "file-entry-link is-disabled";
+            unknown.textContent = `❓ ${entry.name}`;
+            element.appendChild(unknown);
             return element;
         }
 
-        async function fetchFiles() {
+        function updateUrl() {
+            const url = currentPath ? `?path=${encodeURIComponent(currentPath)}` : window.location.pathname;
+            history.pushState({ path: currentPath }, "", url);
+        }
+
+        async function fetchFiles(options = {}) {
             const filesElement = document.getElementById("files");
             const backButton = document.getElementById("back-button");
             const currentPathElement = document.getElementById("current-path");
+
+            if (options.syncUrl) {
+                updateUrl();
+            }
 
             backButton.disabled = !currentPath;
             currentPathElement.textContent = currentPath ? `/${currentPath}/` : "/";
@@ -212,10 +236,16 @@
             const parts = currentPath.split("/");
             parts.pop();
             currentPath = parts.join("/");
+            fetchFiles({ syncUrl: true });
+        });
+
+        window.addEventListener("popstate", () => {
+            syncPathFromUrl();
             fetchFiles();
         });
 
         fetchHeader();
+        syncPathFromUrl();
         fetchFiles();
     </script>
 </body>
